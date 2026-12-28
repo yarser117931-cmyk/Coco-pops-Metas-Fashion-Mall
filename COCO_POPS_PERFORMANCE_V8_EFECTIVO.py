@@ -303,7 +303,7 @@ def _clip_sync_impl():
         except urllib.error.HTTPError as e:
             try: detail=e.read().decode('utf-8','replace')[:800]
             except Exception: detail=''
-            return {'ok':False,'error':f'Clip respondió HTTP {e.code}: {e.reason}','detail':detail}
+            return {'ok':False,'error':f'Clip respondió HTTP {e.code}: {e.reason}. Detalle: {detail}','detail':detail}
         except Exception as e:
             return {'ok':False,'error':f'No fue posible comunicarse con Clip: {e}'}
 
