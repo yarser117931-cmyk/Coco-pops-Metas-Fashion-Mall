@@ -8,8 +8,12 @@ import clip_device,top15_report
 class DeviceTests(unittest.TestCase):
  def setUp(self):
   self.tmp=tempfile.TemporaryDirectory();path=Path(self.tmp.name)/'db'
+  class Connection(sqlite3.Connection):
+   def __exit__(self,*args):
+    try:return super().__exit__(*args)
+    finally:self.close()
   def db():
-   c=sqlite3.connect(path);c.row_factory=sqlite3.Row;return c
+   c=sqlite3.connect(path,factory=Connection);c.row_factory=sqlite3.Row;return c
   with db() as c:c.executescript('CREATE TABLE settings(key TEXT PRIMARY KEY,value TEXT);CREATE TABLE audit(ts TEXT,action TEXT,detail TEXT);CREATE TABLE daily_history(sale_date TEXT PRIMARY KEY,total REAL);CREATE TABLE transactions(ts TEXT,amount REAL,status TEXT);')
   class Clock(datetime):
    @classmethod
