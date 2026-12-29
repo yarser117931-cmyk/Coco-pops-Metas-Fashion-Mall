@@ -103,9 +103,13 @@ def install(app):
             return respond(h,{'error':'Ruta no encontrada'},404)
         if path=='/api/clip-direct/config':
             try:worker_claims(h.headers.get('Authorization','').removeprefix('Bearer '))
-            except Exception:return respond(h,{'error':'Ejecución no autorizada'},401)
+            except Exception as error:
+                print('Clip worker identity rejected: '+type(error).__name__,flush=True)
+                return respond(h,{'error':'Ejecución no autorizada'},401)
             try:return respond(h,worker_config(app))
-            except Exception:return respond(h,{'error':'No se pudo abrir la sesión protegida'},503)
+            except Exception as error:
+                print('Clip worker configuration unavailable: '+type(error).__name__,flush=True)
+                return respond(h,{'error':'No se pudo abrir la sesión protegida'},503)
         return old_get(h)
     def post(h):
         path=urlparse(h.path).path
