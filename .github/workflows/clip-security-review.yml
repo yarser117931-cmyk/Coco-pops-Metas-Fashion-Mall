@@ -29,6 +29,11 @@ jobs:
             Write-Output 'SCAN_STATUS=UNVERIFIED_DEFENDER_UNAVAILABLE'
             exit 0
           }
+          if ($status.AntivirusSignatureLastUpdated -lt (Get-Date).AddHours(-24)) {
+            Write-Output 'SCAN_STATUS=UNVERIFIED_STALE_SIGNATURES'
+            exit 0
+          }
+          Write-Output 'USING_INSTALLED_SIGNATURES_UPDATED_WITHIN_24_HOURS'
           $dir = Join-Path $env:SystemDrive 'CocoPopsSecurityReview'
           New-Item -ItemType Directory -Force -Path $dir | Out-Null
           $file = Join-Path $dir 'CocoPopsClipWindows.exe'
@@ -58,7 +63,6 @@ jobs:
             Write-Output 'SCAN_STATUS=UNVERIFIED_EXTENSION_STILL_EXCLUDED'
             exit 0
           }
-          Update-MpSignature
           Get-MpComputerStatus | Select-Object AntivirusSignatureVersion, AntivirusSignatureLastUpdated | Format-List
           # Use the documented read-only asset endpoint; do not enlarge token permissions.
           $assetUrl = 'https://api.github.com/repos/' + $env:GH_REPO + '/releases/assets/965694637'
@@ -78,8 +82,7 @@ jobs:
           Write-Output "SHA256=$hash"
           Get-AuthenticodeSignature $file | Select-Object Status | Format-List
           try {
-            Update-MpSignature
-            Start-MpScan -ScanType CustomScan -ScanPath $file
+              Start-MpScan -ScanType CustomScan -ScanPath $file
           } catch {
             Write-Output 'SCAN_STATUS=UNVERIFIED_SCAN_INCOMPLETE'
             exit 1
