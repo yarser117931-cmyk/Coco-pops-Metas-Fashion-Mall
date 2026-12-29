@@ -96,8 +96,8 @@ import top15_report
 top15_report.install(app)
 
 # Private connection broker for our own scheduled Clip browser.
-import clip_direct
-clip_direct.install(app)
+import clip_device
+clip_device.install(app)
 
 if __name__ == '__main__':
     restored = connector.restore()
