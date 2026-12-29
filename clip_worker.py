@@ -100,13 +100,18 @@ def restore_browser(browser,state):
     return context
 
 def connect(server,context,page):
-    page.goto('https://dashboard.clip.mx/',wait_until='domcontentloaded',timeout=90000)
-    deadline=time.time()+1500
+    print('Clip connection: opening official portal',flush=True)
+    try:page.goto('https://dashboard.clip.mx/',wait_until='domcontentloaded',timeout=90000)
+    except Exception as error:
+        if 'interrupted by another navigation' not in str(error):raise
+        page.wait_for_timeout(1800)
+    deadline=time.time()+1500;announced=False
     while time.time()<deadline:
         host=urlparse(page.url).hostname or ''
         if not (host.endswith('.clip.mx') or host.endswith('.payclip.com')):raise LoginRequired('unexpected_login_domain')
         image=base64.b64encode(page.screenshot(type='jpeg',quality=45)).decode()
         response=server.call('frame',{'image':image,'host':host})
+        if not announced:print('Clip connection: private browser ready for owner sign-in',flush=True);announced=True
         for cmd in response.get('commands',[]):
             action=cmd['action']
             if action=='click':page.mouse.click(cmd['x'],cmd['y'])
@@ -204,6 +209,9 @@ def main():
         # No exception text/traceback: browser libraries can embed credentials in URLs.
         print('Clip sync stopped safely:',code,'stage='+stage,'type='+type(error).__name__)
         if isinstance(error,urllib.error.HTTPError):print('HTTP status:',error.code)
+        network=re.search(r'net::[A-Z_]+',str(error))
+        if network:print('Browser network status:',network.group(0))
+        if 'interrupted by another navigation' in str(error):print('Browser status: navigation_interrupted')
         if isinstance(error,PortalChanged):print('UI component requiring review:',str(error))
         raise SystemExit(1)
 
