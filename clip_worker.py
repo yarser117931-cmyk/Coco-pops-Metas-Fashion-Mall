@@ -171,14 +171,16 @@ def export_day(page,key):
 
 def main():
     parser=argparse.ArgumentParser();parser.add_argument('--mode',choices=['sync','connect'],default='sync');args=parser.parse_args()
-    server=Server()
+    server=Server();stage='config'
     try:
         config=server.call('config')
+        stage='browser_start'
         from playwright.sync_api import sync_playwright
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True)
             context=restore_browser(browser,config['session']);page=context.new_page()
             if args.mode=='connect':
+                stage='interactive_connection'
                 if not connect(server,context,page):return
                 config=server.call('config')
                 check=export_day(page,config['check_date'])
@@ -200,7 +202,8 @@ def main():
         try:server.call('error',{'code':code})
         except Exception:pass
         # No exception text/traceback: browser libraries can embed credentials in URLs.
-        print('Clip sync stopped safely:',code)
+        print('Clip sync stopped safely:',code,'stage='+stage,'type='+type(error).__name__)
+        if isinstance(error,urllib.error.HTTPError):print('HTTP status:',error.code)
         if isinstance(error,PortalChanged):print('UI component requiring review:',str(error))
         raise SystemExit(1)
 
