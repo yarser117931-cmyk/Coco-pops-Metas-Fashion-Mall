@@ -65,8 +65,8 @@ def apply_browser_snapshot(app,d):
     if d['total']!=sum(d[k] for k in ('cash','card','other')):raise ValueError('Desglose no conciliado')
     if d['count']+d['rejected_count']!=d['displayed_count']:raise ValueError('Conteo no conciliado')
     if d['count']<=0 or d.get('complete') is not True:raise ValueError('Extracción incompleta')
-    direct=d.get('source')=='clip_directo'
-    evidence='https://github.com/yarser117931-cmyk/Coco-pops-Metas-Fashion-Mall/actions/runs/' if direct else 'https://agent.tinyfish.ai/runs/'
+    direct=d.get('source')=='clip_directo';pc=d.get('source')=='clip_pc'
+    evidence='https://coco-pops-metas-fashion-mall.onrender.com/clip-device/' if pc else 'https://github.com/yarser117931-cmyk/Coco-pops-Metas-Fashion-Mall/actions/runs/' if direct else 'https://agent.tinyfish.ai/runs/'
     if not str(d['run_url']).startswith(evidence):raise ValueError('Falta evidencia')
     pages=d['pages']
     if not pages or len(pages)>100:raise ValueError('Faltan páginas')
@@ -79,7 +79,7 @@ def apply_browser_snapshot(app,d):
     marker='top15_browser:'+digest
     with app.db() as c:
         if c.execute('SELECT 1 FROM settings WHERE key=?',(marker,)).fetchone():return
-        c.execute('INSERT OR REPLACE INTO top15_daily VALUES(?,?,?,?,?,?,?,?,?)',(key,d['total'],d['cash'],d['card'],d['other'],d['count'],1,'clip_directo' if direct else 'clip_navegador',now.isoformat()))
+        c.execute('INSERT OR REPLACE INTO top15_daily VALUES(?,?,?,?,?,?,?,?,?)',(key,d['total'],d['cash'],d['card'],d['other'],d['count'],1,'clip_pc' if pc else 'clip_directo' if direct else 'clip_navegador',now.isoformat()))
         c.execute('INSERT INTO settings VALUES(?,?)',(marker,'applied'))
         c.execute('INSERT OR REPLACE INTO settings VALUES(?,?)',('top15_browser_last',json.dumps({'date':key,'digest':digest,'run_url':d['run_url']})))
         c.execute('INSERT INTO audit(ts,action,detail) VALUES(?,?,?)',(now.isoformat(),'top15_browser',json.dumps({'date':key,'count':d['count'],'digest':digest,'run_url':d['run_url']})))
