@@ -66,9 +66,12 @@ jobs:
           Get-MpComputerStatus | Select-Object AntivirusSignatureVersion, AntivirusSignatureLastUpdated | Format-List
           # Use the documented read-only asset endpoint; do not enlarge token permissions.
           $assetUrl = 'https://api.github.com/repos/' + $env:GH_REPO + '/releases/assets/965694637'
-          curl.exe --location --fail --show-error --header "Authorization: Bearer $env:GH_TOKEN" --header 'Accept: application/octet-stream' --output $file $assetUrl
+          curl.exe --location --fail-with-body --show-error --header "Authorization: Bearer $env:GH_TOKEN" --header 'Accept: application/octet-stream' --output $file $assetUrl
           if ($LASTEXITCODE -ne 0 -or -not (Test-Path $file)) {
             Write-Output 'SCAN_STATUS=UNVERIFIED_DOWNLOAD_OR_QUARANTINE'
+            if (Test-Path $file) {
+              try { $apiError = Get-Content -Raw $file | ConvertFrom-Json; Write-Output ('ASSET_DOWNLOAD_ERROR=' + $apiError.message) } catch { Write-Output 'ASSET_DOWNLOAD_ERROR=Non-JSON response' }
+            }
             $hits = @(Get-MpThreatDetection | Where-Object { ($_.Resources -join ' ') -like '*CocoPopsClipWindows*' })
             $ids = @($hits | ForEach-Object { $_.ThreatID })
             Get-MpThreat | Where-Object { $_.ThreatID -in $ids } | Select-Object ThreatID, ThreatName, SeverityID, CategoryID | Format-List
