@@ -1,44 +1,11 @@
-name: Clip directo Fashion Mall
-
+name: Clip directo en Windows
 on:
-  schedule:
-    - cron: '17 5 * * *'
   workflow_dispatch:
-    inputs:
-      mode:
-        description: 'Conectar Clip o actualizar cierres'
-        required: true
-        type: choice
-        options: [connect, sync]
-        default: connect
-  push:
-    branches: [main]
-    paths: ['.github/workflows/clip-direct.yml']
-
 permissions:
   contents: read
-  id-token: write
-
-concurrency:
-  group: clip-direct-fashion-mall
-  cancel-in-progress: false
-
 jobs:
-  clip:
+  instructions:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 2
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Instalar dependencias propias
-        run: python -m pip install -r requirements-clip-direct.txt -r requirements-clip-worker.txt
-      - name: Comprobar importes y controles de acceso
-        run: python -m unittest -v test_clip_direct
-      - name: Preparar navegador
-        run: python -m playwright install --with-deps chromium
-      - name: Abrir navegador privado de Clip
-        env:
-          CLIP_MODE: ${{ github.event_name == 'push' && 'connect' || inputs.mode || 'sync' }}
-        run: python clip_worker.py --mode "$CLIP_MODE"
+      - run: echo 'La sincronización se ejecuta en la computadora Windows vinculada. No hay navegador remoto ni consultas TinyFish.'
