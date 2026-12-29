@@ -1,15 +1,10 @@
 name: Revisar archivo Windows sin ejecutarlo
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/clip-security-review.yml']
 permissions:
   contents: read
 jobs:
   review:
-    permissions:
-      contents: write
     runs-on: windows-latest
     timeout-minutes: 12
     steps:
