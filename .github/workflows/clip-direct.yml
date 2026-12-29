@@ -38,7 +38,7 @@ jobs:
         run: python -m unittest -v test_clip_direct
       - name: Preparar navegador
         run: python -m playwright install --with-deps chromium
-      - name: Conectar o actualizar Clip
+      - name: Verificar conexión privada de Clip
         env:
           CLIP_MODE: ${{ github.event_name == 'push' && 'connect' || inputs.mode || 'sync' }}
         run: python clip_worker.py --mode "$CLIP_MODE"
