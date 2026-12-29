@@ -106,6 +106,7 @@ def sync_data(data,interactive=None):
                     if page.is_closed():raise LoginRequired('closed')
                     page.wait_for_timeout(500)
                 interactive.enable_verify(False);interactive.note('Verificando descarga completa de efectivo y tarjeta…')
+                data['state']=state_for(context,page);save(data)
                 check=export_day(page,config['check_date']);expected=config['expected']
                 if not expected or any(check[k]!=expected[k] for k in ('total','cash','card','other')):raise ExportInvalid('control_mismatch')
                 server.call('verify',{'daily':check});data['state']=state_for(context,page);save(data)
@@ -124,14 +125,31 @@ def record(message):
     (FOLDER/'estado.txt').write_text(datetime.now().isoformat(timespec='seconds')+'\n'+message,encoding='utf-8')
 
 def background():
-    data=load()
-    if not data:return 1
-    try:sync_data(data);record('Revisión automática completada.');return 0
+    data=None
+    try:
+        data=load()
+        if not data:return 1
+        with Operation():sync_data(data)
+        record('Revisión automática completada.');return 0
     except Exception as error:
+        if isinstance(error,Busy):return 0
         code,message=diagnose(error);record(message)
-        try:DeviceServer(data['token']).call('error',{'code':code})
+        try:
+            if data:DeviceServer(data['token']).call('error',{'code':code})
         except Exception:pass
         return 1
+
+class Busy(Exception):pass
+class Operation:
+    def __enter__(self):
+        self.kernel=ctypes.windll.kernel32
+        self.kernel.CreateMutexW.restype=ctypes.c_void_p;self.kernel.CreateMutexW.argtypes=[ctypes.c_void_p,ctypes.c_int,ctypes.c_wchar_p]
+        self.kernel.CloseHandle.argtypes=[ctypes.c_void_p];self.kernel.ReleaseMutex.argtypes=[ctypes.c_void_p]
+        self.handle=self.kernel.CreateMutexW(None,True,'Local\\CocoPopsClipConnector')
+        if self.kernel.GetLastError()==183:
+            self.kernel.CloseHandle(self.handle);raise Busy('Otra revisión está en curso')
+        return self
+    def __exit__(self,*args):self.kernel.ReleaseMutex(self.handle);self.kernel.CloseHandle(self.handle)
 
 class Window:
     def __init__(self):
@@ -160,7 +178,9 @@ class Window:
             if not data:
                 if not pin.isdigit():raise ValueError('PIN requerido')
                 data=pair(pin);save(data)
-            pin='';sync_data(data,self);install_task();record('Conexión verificada y revisión diaria programada.')
+            pin=''
+            with Operation():sync_data(data,self);install_task()
+            record('Conexión verificada y revisión diaria programada.')
             self.note('Conexión verificada. Actualización diaria activada a las 23:15. Ya puedes cerrar el programa.')
         except Exception as error:
             code,message=diagnose(error);record(message);self.note(message)
@@ -179,17 +199,7 @@ def main():
             import tkinter,playwright.sync_api
             return 0
         except Exception:return 1
-    # Prevent two scheduled or interactive copies from changing the session at once.
-    kernel=ctypes.windll.kernel32;kernel.CreateMutexW.restype=ctypes.c_void_p;kernel.CreateMutexW.argtypes=[ctypes.c_void_p,ctypes.c_int,ctypes.c_wchar_p]
-    mutex=kernel.CreateMutexW(None,True,'Local\\CocoPopsClipConnector')
-    if kernel.GetLastError()==183:
-        if not args.sync:
-            from tkinter import messagebox;messagebox.showinfo('Coco Pops','El programa ya está abierto.')
-        return 0
-    try:
-        if args.sync:return background()
-        Window().run();return 0
-    finally:
-        kernel.ReleaseMutex.argtypes=[ctypes.c_void_p];kernel.CloseHandle.argtypes=[ctypes.c_void_p];kernel.ReleaseMutex(mutex);kernel.CloseHandle(mutex)
+    if args.sync:return background()
+    Window().run();return 0
 
 if __name__=='__main__':raise SystemExit(main())
