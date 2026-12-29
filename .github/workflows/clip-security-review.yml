@@ -8,6 +8,8 @@ permissions:
   contents: read
 jobs:
   review:
+    permissions:
+      contents: write
     runs-on: windows-latest
     timeout-minutes: 12
     steps:
