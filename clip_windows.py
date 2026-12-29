@@ -90,6 +90,9 @@ def diagnose(error):
 
 def sync_data(data,interactive=None):
     server=DeviceServer(data['token']);config=server.call('config')
+    if not interactive:
+        if not config['verified'] or not data.get('state'):raise LoginRequired('missing_session')
+        if not config['dates']:return server
     from playwright.sync_api import sync_playwright
     with sync_playwright() as p:
         browser,context=open_browser(p,data.get('state'));page=context.new_page()
@@ -210,6 +213,13 @@ def main():
             sample=b'Coco Pops synthetic test';assert protect(protect(sample),True)==sample
             with Operation():pass
             import tkinter,playwright.sync_api
+            with playwright.sync_api.sync_playwright() as p:
+                browser=None
+                for channel in ('msedge','chrome'):
+                    try:browser=p.chromium.launch(channel=channel,headless=True);break
+                    except Exception:continue
+                if browser is None:return 1
+                page=browser.new_page();page.set_content('<title>Coco Pops local test</title>');assert page.title()=='Coco Pops local test';browser.close()
             return 0
         except Exception:return 1
     if args.sync:return background()
