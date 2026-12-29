@@ -1,0 +1,71 @@
+name: Revisar archivo Windows sin ejecutarlo
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/clip-security-review.yml']
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - name: Analizar exactamente el archivo distribuido
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          try {
+            $status = Get-MpComputerStatus
+          } catch {
+            Write-Output 'SCAN_STATUS=UNVERIFIED_DEFENDER_UNAVAILABLE'
+            exit 0
+          }
+          $status | Select-Object AMServiceEnabled, AntivirusEnabled, AMRunningMode, AntivirusSignatureVersion, AntivirusSignatureLastUpdated | Format-List
+          if (-not $status.AMServiceEnabled -or -not $status.AntivirusEnabled) {
+            Write-Output 'SCAN_STATUS=UNVERIFIED_DEFENDER_UNAVAILABLE'
+            exit 0
+          }
+          $dir = Join-Path $env:SystemDrive 'CocoPopsSecurityReview'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $file = Join-Path $dir 'CocoPopsClipWindows.exe'
+          $preferences = Get-MpPreference
+          foreach ($excluded in $preferences.ExclusionPath) {
+            $prefix = [Environment]::ExpandEnvironmentVariables($excluded).TrimEnd('\')
+            if ($file.StartsWith($prefix + '\', [StringComparison]::OrdinalIgnoreCase) -or $file -like $prefix) {
+              Write-Output 'SCAN_STATUS=UNVERIFIED_PATH_EXCLUDED_BY_RUNNER'
+              exit 0
+            }
+          }
+          gh release download clip-windows-3 --pattern 'CocoPopsClipWindows.exe' --dir $dir --clobber
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path $file)) {
+            Write-Output 'SCAN_STATUS=UNVERIFIED_DOWNLOAD_OR_QUARANTINE'
+            Get-MpThreatDetection | Where-Object { ($_.Resources -join ' ') -like '*CocoPopsClipWindows*' } | Select-Object ThreatID, ActionSuccess | Format-List
+            exit 1
+          }
+          $hash = (Get-FileHash -Algorithm SHA256 $file).Hash.ToLower()
+          if ($hash -ne 'ad7a638e911c9cac3c1460b314f897410d7b4bd974c5774c693b62a62c296191') {
+            Write-Output 'SCAN_STATUS=UNVERIFIED_HASH_MISMATCH'
+            exit 1
+          }
+          Write-Output "SHA256=$hash"
+          Get-AuthenticodeSignature $file | Select-Object Status | Format-List
+          try {
+            Update-MpSignature
+            Start-MpScan -ScanType CustomScan -ScanPath $file
+          } catch {
+            Write-Output 'SCAN_STATUS=UNVERIFIED_SCAN_INCOMPLETE'
+            exit 1
+          }
+          $detections = @(Get-MpThreatDetection | Where-Object { ($_.Resources -join ' ') -like '*CocoPopsClipWindows*' })
+          if ($detections.Count -gt 0) {
+            Write-Output 'SCAN_STATUS=DETECTED'
+            $ids = @($detections | ForEach-Object { $_.ThreatID })
+            Get-MpThreat | Where-Object { $_.ThreatID -in $ids } | Select-Object ThreatID, ThreatName, SeverityID, CategoryID | Format-List
+            exit 2
+          }
+          Write-Output 'SCAN_STATUS=NO_DETECTION_IN_THIS_ENVIRONMENT'
+          Write-Output 'This does not overturn the user-side detection. Downloads remain suspended.'
