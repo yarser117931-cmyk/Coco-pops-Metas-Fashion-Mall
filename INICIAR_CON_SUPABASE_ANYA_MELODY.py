@@ -91,6 +91,10 @@ app.init_db = init_current_team
 app.seed_week_if_missing = seed_current_week
 
 
+# Daily ranking shares existing authentication and Supabase persistence.
+import top15_report
+top15_report.install(app)
+
 if __name__ == '__main__':
     restored = connector.restore()
     if restored is None:
