@@ -146,6 +146,7 @@ class Operation:
         self.kernel.CreateMutexW.restype=ctypes.c_void_p;self.kernel.CreateMutexW.argtypes=[ctypes.c_void_p,ctypes.c_int,ctypes.c_wchar_p]
         self.kernel.CloseHandle.argtypes=[ctypes.c_void_p];self.kernel.ReleaseMutex.argtypes=[ctypes.c_void_p]
         self.handle=self.kernel.CreateMutexW(None,True,'Local\\CocoPopsClipConnector')
+        if not self.handle:raise ctypes.WinError()
         if self.kernel.GetLastError()==183:
             self.kernel.CloseHandle(self.handle);raise Busy('Otra revisión está en curso')
         return self
@@ -166,10 +167,21 @@ class Window:
         self.status=tk.StringVar(value='La activación se completa después de verificar las ventas.')
         tk.Label(self.root,textvariable=self.status,fg='#f4cc73',bg='#100e19',font=('Segoe UI',11),wraplength=610).pack(pady=14)
         tk.Label(self.root,text='Se programará una revisión diaria a las 23:15. Mantén la computadora\nencendida, con internet y tu sesión de Windows iniciada.',fg='#c3b5cd',bg='#100e19',font=('Segoe UI',10)).pack(pady=8)
+        tk.Button(self.root,text='Desactivar revisión diaria',command=self.disable).pack(pady=8)
     def note(self,text):self.root.after(0,self.status.set,text)
     def enable_verify(self,enabled):self.root.after(0,lambda:self.verify.configure(state='normal' if enabled else 'disabled'))
     def begin(self):
         pin=self.pin.get();self.pin.delete(0,'end');self.start.configure(state='disabled');self.ready.clear();threading.Thread(target=self.work,args=(pin,),daemon=True).start()
+    def disable(self):
+        try:
+            with Operation():
+                data=load()
+                if data:DeviceServer(data['token']).call('revoke',{})
+                try:command(['schtasks','/Delete','/TN',TASK,'/F'])
+                except subprocess.CalledProcessError:pass
+                (FOLDER/'connection.bin').unlink(missing_ok=True)
+            self.note('Revisión diaria desactivada. Este equipo quedó desvinculado.')
+        except Exception:self.note('No se pudo desactivar. Comprueba que no haya una revisión en curso.')
     def work(self,pin):
         data=None
         try:
@@ -196,6 +208,7 @@ def main():
     if args.self_test:
         try:
             sample=b'Coco Pops synthetic test';assert protect(protect(sample),True)==sample
+            with Operation():pass
             import tkinter,playwright.sync_api
             return 0
         except Exception:return 1
