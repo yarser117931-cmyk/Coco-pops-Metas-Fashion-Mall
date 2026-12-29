@@ -1,0 +1,52 @@
+name: Conector Clip para Windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'clip_windows.py'
+      - 'clip_worker.py'
+      - 'requirements-clip-windows.txt'
+      - '.github/workflows/clip-windows.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-clip-windows
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Preparar compilación
+        run: python -m pip install -r requirements-clip-windows.txt
+      - name: Probar vinculación privada y cálculos
+        run: python -m unittest -v test_clip_device
+      - name: Crear ejecutable propio
+        run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name CocoPopsClipWindows --collect-all playwright --collect-all tzdata clip_windows.py
+      - name: Verificar protección nativa de Windows
+        shell: pwsh
+        run: |
+          $app = (Resolve-Path 'dist/CocoPopsClipWindows.exe').Path
+          $check = Start-Process -FilePath $app -ArgumentList '--self-test' -Wait -PassThru
+          if ($check.ExitCode -ne 0) { throw 'La prueba nativa de protección de sesión falló.' }
+          $digest = (Get-FileHash -Algorithm SHA256 $app).Hash.ToLower()
+          "$digest  CocoPopsClipWindows.exe" | Set-Content -Encoding ascii 'dist/SHA256.txt'
+      - name: Publicar descarga sin datos ni credenciales
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "clip-windows-$env:GITHUB_RUN_NUMBER"
+          gh release create $tag --repo "$env:GITHUB_REPOSITORY" --target "$env:GITHUB_SHA" --title 'Coco Pops · Conector Clip Windows' --notes "Conector propio. No contiene credenciales ni datos de ventas. Código: $env:GITHUB_SHA" --latest
+          if ($LASTEXITCODE -ne 0) { throw 'No se pudo crear la descarga.' }
+          gh release upload $tag dist/CocoPopsClipWindows.exe dist/SHA256.txt --repo "$env:GITHUB_REPOSITORY" --clobber
+          if ($LASTEXITCODE -ne 0) { throw 'No se pudo publicar el ejecutable.' }
