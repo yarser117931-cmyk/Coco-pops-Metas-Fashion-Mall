@@ -29,6 +29,8 @@ def verify(app,entry,d):
     if any(type(d.get(k)) is not int or d[k]!=expected[k] for k in expected):raise ValueError('El cierre de control no coincide con Fashion Mall')
     if type(d.get('count')) is not int or d['count']<=0:raise ValueError('Faltan operaciones')
 
+DOWNLOADS_SUSPENDED=True
+
 def install(app):
     old_get=app.Handler.do_GET;old_post=app.Handler.do_POST
     def get(h):
@@ -36,6 +38,7 @@ def install(app):
         if path=='/clip-conexion':
             raw=PANEL.encode();private_headers(h,'text/html; charset=utf-8',len(raw));h.wfile.write(raw);return
         if path=='/api/clip-device/config':
+            if DOWNLOADS_SUSPENDED:return respond(h,{'error':'Conector suspendido por revisión de seguridad.'},503)
             found=device(app,h.headers)
             if not found:return respond(h,{'error':'Computadora no vinculada'},401)
             return respond(h,config(app,found[1]))
@@ -51,6 +54,7 @@ def install(app):
     def post(h):
         path=urlparse(h.path).path
         if path=='/api/admin/clip-device/register':
+            if DOWNLOADS_SUSPENDED:return respond(h,{'error':'Conector suspendido por revisión de seguridad. No ejecutes el archivo distribuido.'},503)
             if not app.auth(h,True):return respond(h,{'error':'PIN de Dirección requerido'},401)
             if h.headers.get('Origin',ORIGIN)!=ORIGIN:return respond(h,{'error':'Origen inválido'},403)
             with app.db() as c:rows=c.execute("SELECT value FROM settings WHERE key LIKE 'clip_pc:%'").fetchall()
@@ -73,6 +77,7 @@ def install(app):
         found=device(app,h.headers)
         if not found:return respond(h,{'error':'Computadora no vinculada'},401)
         identity,entry=found
+        if DOWNLOADS_SUSPENDED and not path.endswith(('/revoke','/error')):return respond(h,{'error':'Conector suspendido por revisión de seguridad.'},503)
         try:
             body=app.read_json(h)
             if path.endswith('/verify'):
@@ -96,4 +101,4 @@ def install(app):
         except Exception:return respond(h,{'error':'No se confirmó el respaldo del cierre.'},503)
     app.Handler.do_GET=get;app.Handler.do_POST=post
 
-PANEL='''<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Coco Pops · Conectar Windows</title><style>body{background:#100e19;color:#f9f5fa;font:18px/1.6 system-ui;margin:0}main{max-width:850px;margin:auto;padding:32px 22px}h1{color:#f34fa0;line-height:1.2}section{background:#211b2d;padding:26px;border-radius:18px;margin:24px 0}a{color:#ffb2da}.button{display:inline-block;background:#a42669;color:white;text-decoration:none;padding:14px 20px;border-radius:12px;font-weight:700}small{color:#c6b9ce}.notice{border-left:4px solid #e5bd76;padding-left:16px}</style></head><body><main><h1>Conectar Clip desde Windows</h1><p>El Top 15 se actualizará desde tu computadora. Esta alternativa no utiliza TinyFish.</p><section><h2>Activación inicial</h2><ol><li>Abre esta página en la computadora con Windows de Coco Pops.</li><li>Descarga y abre <b>CocoPopsClipWindows.exe</b>.</li><li>Ingresa el PIN de Dirección de tu aplicación de metas.</li><li>El programa abrirá Edge para que inicies sesión directamente en Clip.</li><li>Cuando veas tus transacciones, pulsa <b>«Ya inicié sesión: verificar y activar»</b> en el programa.</li></ol><a class="button" href="https://github.com/yarser117931-cmyk/Coco-pops-Metas-Fashion-Mall/releases/latest/download/CocoPopsClipWindows.exe">Descargar para Windows</a><p><small>Programa propio de Coco Pops. La descarga estará disponible cuando termine la compilación.</small></p></section><section><h2>Después de la activación</h2><p>La revisión queda programada diariamente a las <b>23:15</b>. La computadora debe estar encendida, conectada a internet y con tu sesión de Windows iniciada. Si estaba apagada, se intentará recuperar el cierre al volver a iniciar sesión.</p><p>La sesión de Clip queda protegida por Windows en ese equipo. No tendrás que subir archivos diariamente.</p><p class="notice">La conexión no se considera activa hasta que el programa confirme que pudo descargar y verificar efectivo y tarjeta.</p><a href="/top15">Abrir Top 15 público</a></section></main></body></html>'''
+PANEL='''<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Coco Pops · Conector en revisión</title><style>body{background:#100e19;color:#faf6fc;font:18px/1.6 system-ui;margin:0}main{max-width:800px;margin:auto;padding:40px 24px}h1{color:#f34fa0}section{background:#211b2d;padding:28px;border-radius:16px}a{color:#ffb2da}</style></head><body><main><h1>Conector Windows suspendido</h1><section><p>Se reportó una detección de virus o software potencialmente no deseado al abrir CocoPopsClipWindows.exe.</p><p><b>No ejecutes el archivo ni desactives el antivirus. No agregues exclusiones ni restaures el ejecutable de cuarentena.</b></p><p>Las descargas y la vinculación de nuevos equipos están suspendidas mientras se revisa la detección. La automatización no se considera activada.</p><p>El Top 15 conserva el último cierre confirmado.</p><a href="/top15">Consultar Top 15</a></section></main></body></html>'''
