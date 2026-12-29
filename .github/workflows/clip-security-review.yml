@@ -60,7 +60,9 @@ jobs:
           }
           Update-MpSignature
           Get-MpComputerStatus | Select-Object AntivirusSignatureVersion, AntivirusSignatureLastUpdated | Format-List
-          gh release download clip-windows-3 --pattern 'CocoPopsClipWindows.exe' --dir $dir --clobber
+          # Use the documented read-only asset endpoint; do not enlarge token permissions.
+          $assetUrl = 'https://api.github.com/repos/' + $env:GH_REPO + '/releases/assets/965694637'
+          curl.exe --location --fail --show-error --header "Authorization: Bearer $env:GH_TOKEN" --header 'Accept: application/octet-stream' --output $file $assetUrl
           if ($LASTEXITCODE -ne 0 -or -not (Test-Path $file)) {
             Write-Output 'SCAN_STATUS=UNVERIFIED_DOWNLOAD_OR_QUARANTINE'
             $hits = @(Get-MpThreatDetection | Where-Object { ($_.Resources -join ' ') -like '*CocoPopsClipWindows*' })
