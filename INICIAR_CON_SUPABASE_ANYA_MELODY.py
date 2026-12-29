@@ -95,6 +95,10 @@ app.seed_week_if_missing = seed_current_week
 import top15_report
 top15_report.install(app)
 
+# Private connection broker for our own scheduled Clip browser.
+import clip_direct
+clip_direct.install(app)
+
 if __name__ == '__main__':
     restored = connector.restore()
     if restored is None:
