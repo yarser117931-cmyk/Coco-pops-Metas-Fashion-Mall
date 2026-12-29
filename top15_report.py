@@ -47,6 +47,41 @@ def setup(app):
                 for d in records:
                     c.execute('INSERT OR IGNORE INTO top15_daily VALUES(?,?,?,?,?,?,?,?,?)',(d['date'],d['total'],d.get('cash'),d.get('card'),d.get('other'),d.get('count',0),1,'historico_transacciones',app.datetime.now(app.TZ).isoformat()))
                 c.execute('INSERT INTO settings VALUES(?,?)',(key,'loaded'))
+    raw=os.getenv('TOP15_CLIP_DAILY_JSON','')
+    if raw:
+        try:apply_browser_snapshot(app,json.loads(raw))
+        except (ValueError,TypeError,KeyError):
+            print('Top15: invalid browser snapshot rejected; previous history preserved',flush=True)
+
+def apply_browser_snapshot(app,d):
+    """Trusted control-plane delivery; never an unauthenticated HTTP import."""
+    key=d['date'];day=date.fromisoformat(key);now=app.datetime.now(app.TZ)
+    if day>now.date() or (day==now.date() and now.hour<22):raise ValueError('El día no ha cerrado')
+    def integer(x):
+        if type(x) is not int or x<0:raise ValueError('Se requieren enteros no negativos')
+        return x
+    for k in ('total','cash','card','other','count','displayed_count','rejected_count'):
+        integer(d[k])
+    if d['total']!=sum(d[k] for k in ('cash','card','other')):raise ValueError('Desglose no conciliado')
+    if d['count']+d['rejected_count']!=d['displayed_count']:raise ValueError('Conteo no conciliado')
+    if d['count']<=0 or d.get('complete') is not True:raise ValueError('Extracción incompleta')
+    if not str(d['run_url']).startswith('https://agent.tinyfish.ai/runs/'):raise ValueError('Falta evidencia')
+    pages=d['pages']
+    if not pages or len(pages)>100:raise ValueError('Faltan páginas')
+    sums={k:0 for k in ('total','cash','card','other','count','displayed_count','rejected_count')}
+    for p in pages:
+        for k in sums:sums[k]+=integer(p[k])
+        if p['total']!=p['cash']+p['card']+p['other'] or p['count']+p['rejected_count']!=p['displayed_count']:raise ValueError('Página no conciliada')
+    if any(sums[k]!=d[k] for k in sums):raise ValueError('Páginas no conciliadas')
+    digest=hashlib.sha256(json.dumps(d,sort_keys=True).encode()).hexdigest()
+    marker='top15_browser:'+digest
+    with app.db() as c:
+        if c.execute('SELECT 1 FROM settings WHERE key=?',(marker,)).fetchone():return
+        c.execute('INSERT OR REPLACE INTO top15_daily VALUES(?,?,?,?,?,?,?,?,?)',(key,d['total'],d['cash'],d['card'],d['other'],d['count'],1,'clip_navegador',now.isoformat()))
+        c.execute('INSERT INTO settings VALUES(?,?)',(marker,'applied'))
+        c.execute('INSERT OR REPLACE INTO settings VALUES(?,?)',('top15_browser_last',json.dumps({'date':key,'digest':digest,'run_url':d['run_url']})))
+        c.execute('INSERT INTO audit(ts,action,detail) VALUES(?,?,?)',(now.isoformat(),'top15_browser',json.dumps({'date':key,'count':d['count'],'digest':digest,'run_url':d['run_url']})))
+    print('Top15 browser snapshot applied: '+key+' '+digest,flush=True)
 
 def save_export(app,text,full_days):
     days,ignored=parse_transactions(text);now=app.datetime.now(app.TZ);stamp=now.isoformat()
