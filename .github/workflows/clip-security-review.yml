@@ -32,18 +32,40 @@ jobs:
           $dir = Join-Path $env:SystemDrive 'CocoPopsSecurityReview'
           New-Item -ItemType Directory -Force -Path $dir | Out-Null
           $file = Join-Path $dir 'CocoPopsClipWindows.exe'
+          # Only the disposable CI VM is changed, to INCREASE antivirus coverage.
+          # Do not add exclusions or weaken Defender; never execute the reviewed file.
           $preferences = Get-MpPreference
           foreach ($excluded in $preferences.ExclusionPath) {
             $prefix = [Environment]::ExpandEnvironmentVariables($excluded).TrimEnd('\')
             if ($file.StartsWith($prefix + '\', [StringComparison]::OrdinalIgnoreCase) -or $file -like $prefix) {
-              Write-Output 'SCAN_STATUS=UNVERIFIED_PATH_EXCLUDED_BY_RUNNER'
+              Remove-MpPreference -ExclusionPath $excluded
+            }
+          }
+          foreach ($extension in $preferences.ExclusionExtension) {
+            if ($extension -in @('exe','.exe','*','.*')) {
+              Remove-MpPreference -ExclusionExtension $extension
+            }
+          }
+          $preferences = Get-MpPreference
+          foreach ($excluded in $preferences.ExclusionPath) {
+            $prefix = [Environment]::ExpandEnvironmentVariables($excluded).TrimEnd('\')
+            if ($file.StartsWith($prefix + '\', [StringComparison]::OrdinalIgnoreCase) -or $file -like $prefix) {
+              Write-Output 'SCAN_STATUS=UNVERIFIED_PATH_STILL_EXCLUDED'
               exit 0
             }
           }
+          if (@($preferences.ExclusionExtension | Where-Object { $_ -in @('exe','.exe','*','.*') }).Count -gt 0) {
+            Write-Output 'SCAN_STATUS=UNVERIFIED_EXTENSION_STILL_EXCLUDED'
+            exit 0
+          }
+          Update-MpSignature
+          Get-MpComputerStatus | Select-Object AntivirusSignatureVersion, AntivirusSignatureLastUpdated | Format-List
           gh release download clip-windows-3 --pattern 'CocoPopsClipWindows.exe' --dir $dir --clobber
           if ($LASTEXITCODE -ne 0 -or -not (Test-Path $file)) {
             Write-Output 'SCAN_STATUS=UNVERIFIED_DOWNLOAD_OR_QUARANTINE'
-            Get-MpThreatDetection | Where-Object { ($_.Resources -join ' ') -like '*CocoPopsClipWindows*' } | Select-Object ThreatID, ActionSuccess | Format-List
+            $hits = @(Get-MpThreatDetection | Where-Object { ($_.Resources -join ' ') -like '*CocoPopsClipWindows*' })
+            $ids = @($hits | ForEach-Object { $_.ThreatID })
+            Get-MpThreat | Where-Object { $_.ThreatID -in $ids } | Select-Object ThreatID, ThreatName, SeverityID, CategoryID | Format-List
             exit 1
           }
           $hash = (Get-FileHash -Algorithm SHA256 $file).Hash.ToLower()
